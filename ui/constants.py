@@ -65,7 +65,7 @@ PLAYER_HAND_Y = 520
 PLAYER_HAND_X_START = 100  # 起始 X，会根据手牌数量动态居中
 
 # 上家手牌（顶部居中）
-TOP_HAND_Y = 10
+TOP_HAND_Y = 50
 TOP_HAND_X_START = 200
 
 # 左家手牌（左侧纵向）

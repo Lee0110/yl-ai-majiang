@@ -52,6 +52,22 @@ class GameRenderer:
 
         # 悬停的手牌索引
         self._hovered_tile_index = -1
+
+        # 辅助按钮
+        self.assist_button = Button(
+            WINDOW_WIDTH - 150, WINDOW_HEIGHT - 150,
+            120, 40, "AI建议",
+            color=(100, 180, 100), hover_color=(130, 210, 130)
+        )
+        self.assist_button.visible = False
+        
+        # 辅助功能 UI 状态
+        self.assist_popup_minimized = False
+        self.assist_scroll_y = 0
+        self.close_assist_btn = Button(0, 0, 30, 24, "X", color=(180, 50, 50), hover_color=(210, 80, 80), font_size=16)
+        self.close_assist_btn.visible = False
+        self.toggle_assist_btn = Button(0, 0, 40, 24, "-", color=(100, 150, 100), hover_color=(130, 180, 130), font_size=16)
+        self.toggle_assist_btn.visible = False
         
         # AI 日志查看界面相关
         self.show_log_target = None
@@ -173,11 +189,29 @@ class GameRenderer:
         if msg:
             self._draw_message(msg)
 
+        # 辅助功能显示
+        if game.state == GameState.PLAYER_TURN and game.assist_ai and not game.is_assisting and not game.assist_result:
+            self.assist_button.visible = True
+            self.assist_button.draw(self.screen, self.font)
+        else:
+            self.assist_button.visible = False
+
+        if game.is_assisting:
+            self._draw_assist_loading()
+        elif game.assist_result is not None:
+            self._draw_assist_result(game.assist_result)
+        else:
+            self.close_assist_btn.visible = False
+            self.toggle_assist_btn.visible = False
+            self.assist_popup_minimized = False
+            self.assist_scroll_y = 0
+
         # 本局结束
         if game.state == GameState.ROUND_OVER:
             self._draw_round_result(game)
             self.restart_button.visible = True
             self.restart_button.draw(self.screen, self.font)
+        else:
             self.restart_button.visible = False
 
         # 绘制底部/顶部的日志小按钮
@@ -208,7 +242,7 @@ class GameRenderer:
         # 剩余牌数
         remaining_text = f"剩余: {game.deck.remaining} 张"
         text_surface = self.font_small.render(remaining_text, True, TEXT_LIGHT)
-        self.screen.blit(text_surface, (WINDOW_WIDTH - 110, 5))
+        self.screen.blit(text_surface, (WINDOW_WIDTH - 110, 45))
 
         # 当前阶段状态
         state_texts = {
@@ -223,14 +257,14 @@ class GameRenderer:
         }
         state_text = state_texts.get(game.state, "")
         text_surface = self.font_small.render(state_text, True, TEXT_GOLD)
-        self.screen.blit(text_surface, (10, 5))
+        self.screen.blit(text_surface, (10, 45))
 
         # 玩家名称标签
         player_labels = [
             (WINDOW_WIDTH // 2, WINDOW_HEIGHT - 12, game.players[0].name),
-            (WINDOW_WIDTH - 65, WINDOW_HEIGHT // 2, game.players[1].name),
-            (WINDOW_WIDTH // 2, 60, game.players[2].name),
-            (70, WINDOW_HEIGHT // 2, game.players[3].name),
+            (WINDOW_WIDTH - 100, WINDOW_HEIGHT // 2, game.players[1].name),
+            (WINDOW_WIDTH // 2, 95, game.players[2].name),
+            (100, WINDOW_HEIGHT // 2, game.players[3].name),
         ]
         for x, y, label in player_labels:
             text_surface = self.font_small.render(label, True, TEXT_LIGHT)
@@ -244,13 +278,17 @@ class GameRenderer:
                 lack_color = SUIT_COLORS.get(player.lack_suit.value, TEXT_LIGHT)
                 text_surface = self.font_small.render(lack_text, True, lack_color)
                 if player.index == 0:
-                    self.screen.blit(text_surface, (WINDOW_WIDTH // 2 + 50, WINDOW_HEIGHT - 16))
+                    rect = text_surface.get_rect(center=(WINDOW_WIDTH // 2 + 80, WINDOW_HEIGHT - 12))
+                    self.screen.blit(text_surface, rect)
                 elif player.index == 1: # 下家 -> 右
-                    self.screen.blit(text_surface, (WINDOW_WIDTH - 85, WINDOW_HEIGHT // 2 + 20))
+                    rect = text_surface.get_rect(center=(WINDOW_WIDTH - 100, WINDOW_HEIGHT // 2 + 25))
+                    self.screen.blit(text_surface, rect)
                 elif player.index == 2: # 对家 -> 上
-                    self.screen.blit(text_surface, (WINDOW_WIDTH // 2 + 40, 70))
+                    rect = text_surface.get_rect(center=(WINDOW_WIDTH // 2, 115))
+                    self.screen.blit(text_surface, rect)
                 elif player.index == 3: # 上家 -> 左
-                    self.screen.blit(text_surface, (50, WINDOW_HEIGHT // 2 + 20))
+                    rect = text_surface.get_rect(center=(100, WINDOW_HEIGHT // 2 + 25))
+                    self.screen.blit(text_surface, rect)
 
     # ==================== 手牌渲染 ====================
 
@@ -391,21 +429,21 @@ class GameRenderer:
 
         w = DISCARD_TILE_WIDTH
         h = DISCARD_TILE_HEIGHT
-        cols = 7  # 每行最多 7 张
+        cols = 6  # 每行最多 6 张
 
         # 根据玩家位置确定出牌区域
         if player.index == 0:  # 玩家 → 中下
             base_x = DISCARD_AREA_CENTER_X - (cols * (w + 1)) // 2
             base_y = DISCARD_AREA_CENTER_Y + 20
         elif player.index == 3:  # 上家 → 中左
-            base_x = DISCARD_AREA_CENTER_X - 180
-            base_y = DISCARD_AREA_CENTER_Y - 50
+            base_x = DISCARD_AREA_CENTER_X - 260
+            base_y = DISCARD_AREA_CENTER_Y - 90
         elif player.index == 2:  # 对家 → 中上
             base_x = DISCARD_AREA_CENTER_X - (cols * (w + 1)) // 2
-            base_y = DISCARD_AREA_CENTER_Y - 90
+            base_y = DISCARD_AREA_CENTER_Y - 150
         elif player.index == 1:  # 下家 → 中右
-            base_x = DISCARD_AREA_CENTER_X + 60
-            base_y = DISCARD_AREA_CENTER_Y - 50
+            base_x = DISCARD_AREA_CENTER_X + 100
+            base_y = DISCARD_AREA_CENTER_Y - 90
 
         for i, tile in enumerate(discards):
             col = i % cols
@@ -449,8 +487,6 @@ class GameRenderer:
             if btn:
                 btn.set_position(start_x + i * (ACTION_BTN_WIDTH + ACTION_BTN_GAP), ACTION_BTN_Y)
                 btn.visible = True
-
-    # ==================== 消息提示 ====================
 
     def _draw_message(self, msg: str):
         """在屏幕中央绘制消息"""
@@ -498,6 +534,112 @@ class GameRenderer:
                 x = start_x + i * (w + 2)
                 self.tile_renderer.draw_tile_front(self.screen, tile, x, y, w, h)
 
+    # ==================== 辅助 UI ====================
+
+    def _draw_assist_loading(self):
+        """绘制辅助思考中提示"""
+        text_surface = self.font.render("正在思考推荐打法...(≧▽≦)", True, (255, 200, 100))
+        text_rect = text_surface.get_rect(center=(WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2 - 150))
+        
+        bg_rect = text_rect.inflate(40, 20)
+        bg_surface = pygame.Surface((bg_rect.width, bg_rect.height), pygame.SRCALPHA)
+        bg_surface.fill((0, 0, 0, 180))
+        self.screen.blit(bg_surface, bg_rect)
+        self.screen.blit(text_surface, text_rect)
+
+    def _draw_assist_result(self, result: dict):
+        """绘制辅助结果气泡"""
+        w, h = 400, 250
+        x = (WINDOW_WIDTH - w) // 2
+        y = WINDOW_HEIGHT // 2 - 200
+        
+        if self.assist_popup_minimized:
+            min_w, min_h = 240, 40
+            popup_rect = pygame.Rect(x + (w - min_w) // 2, y, min_w, min_h)
+            bg = pygame.Surface((min_w, min_h), pygame.SRCALPHA)
+            bg.fill((40, 50, 40, 230))
+            self.screen.blit(bg, popup_rect.topleft)
+            pygame.draw.rect(self.screen, (100, 200, 100), popup_rect, 2)
+            
+            title_surf = self.font.render("建议 (已折叠)", True, (150, 255, 150))
+            self.screen.blit(title_surf, (popup_rect.x + 10, popup_rect.y + 10))
+            
+            self.toggle_assist_btn.set_position(popup_rect.right - 85, popup_rect.y + 8)
+            self.toggle_assist_btn.text = "展开"
+            self.toggle_assist_btn.visible = True
+            self.toggle_assist_btn.draw(self.screen, self.font_small)
+            
+            self.close_assist_btn.set_position(popup_rect.right - 40, popup_rect.y + 8)
+            self.close_assist_btn.visible = True
+            self.close_assist_btn.draw(self.screen, self.font_small)
+            return
+
+        popup_rect = pygame.Rect(x, y, w, h)
+        bg = pygame.Surface((w, h), pygame.SRCALPHA)
+        bg.fill((40, 50, 40, 230))
+        self.screen.blit(bg, popup_rect.topleft)
+        pygame.draw.rect(self.screen, (100, 200, 100), popup_rect, 2)
+        
+        # 标题
+        title_surf = self.font_large.render("建议 (｡･ω･｡)ﾉ♡", True, (150, 255, 150))
+        self.screen.blit(title_surf, (x + 20, y + 15))
+        
+        self.toggle_assist_btn.set_position(popup_rect.right - 85, y + 18)
+        self.toggle_assist_btn.text = "缩小"
+        self.toggle_assist_btn.visible = True
+        self.toggle_assist_btn.draw(self.screen, self.font_small)
+        
+        self.close_assist_btn.set_position(popup_rect.right - 40, y + 18)
+        self.close_assist_btn.visible = True
+        self.close_assist_btn.draw(self.screen, self.font_small)
+        
+        # 内容滚动区
+        content_rect = pygame.Rect(x + 10, y + 55, w - 20, h - 65)
+        self.screen.set_clip(content_rect)
+        
+        cy = content_rect.y + self.assist_scroll_y
+        
+        if "error" in result:
+            err_surf = self.font.render(result["error"], True, (255, 100, 100))
+            self.screen.blit(err_surf, (x + 20, cy))
+        else:
+            discard_tile = result.get("discard", "未知")
+            reason = result.get("reason", "没有任何原因耶...")
+            
+            p1 = self.font.render(f"建议打出：{discard_tile}", True, (255, 255, 255))
+            self.screen.blit(p1, (x + 20, cy))
+            cy += 30
+            
+            p2 = self.font.render("原因：", True, (200, 200, 200))
+            self.screen.blit(p2, (x + 20, cy))
+            cy += 25
+            
+            # 简单的换行绘制原因
+            lines = self._wrap_text(reason, self.font_small, content_rect.width - 20)
+            for line in lines:
+                s = self.font_small.render(line, True, (220, 220, 220))
+                self.screen.blit(s, (x + 20, cy))
+                cy += 20
+                
+        self.screen.set_clip(None)
+
+    def _wrap_text(self, text: str, font: pygame.font.Font, max_width: int) -> List[str]:
+        """辅助方法：按像素宽度自动换行"""
+        if not text:
+            return []
+        wrapped = []
+        current_line = ""
+        for char in text:
+            test_line = current_line + char
+            if font.size(test_line)[0] <= max_width:
+                current_line = test_line
+            else:
+                wrapped.append(current_line)
+                current_line = char
+        if current_line:
+            wrapped.append(current_line)
+        return wrapped
+
     # ==================== 日志弹窗 ====================
     def _draw_log_popup(self):
         """绘制日志弹窗"""
@@ -534,21 +676,7 @@ class GameRenderer:
         max_width = content_rect.width - 20
         
         def wrap_text(text_line, font, max_w):
-            """辅助方法：按像素宽度自动换行"""
-            if not text_line:
-                return [""]
-            wrapped = []
-            current_line = ""
-            for char in text_line:
-                test_line = current_line + char
-                if font.size(test_line)[0] <= max_w:
-                    current_line = test_line
-                else:
-                    wrapped.append(current_line)
-                    current_line = char
-            if current_line:
-                wrapped.append(current_line)
-            return wrapped
+            return self._wrap_text(text_line, font, max_w)
 
         if self.show_log_target == "error":
             for err in getattr(ai_logger, "error_logs", []):
@@ -613,6 +741,21 @@ class GameRenderer:
                 # 阻断点击底层按钮（弹窗吸收点击）
                 return "点击日志区域"
 
+        # 辅助弹窗里的按钮
+        if game.assist_result is not None:
+            if self.close_assist_btn.visible and self.close_assist_btn.rect.collidepoint(mouse_pos):
+                game.assist_result = None
+                self.assist_scroll_y = 0
+                return "关闭辅助窗口"
+            if self.toggle_assist_btn.visible and self.toggle_assist_btn.rect.collidepoint(mouse_pos):
+                self.assist_popup_minimized = not self.assist_popup_minimized
+                return "切换辅助窗口大小"
+
+        # 辅助按钮
+        if self.assist_button.visible and self.assist_button.rect.collidepoint(mouse_pos):
+            game.request_assist()
+            return "请求辅助"
+
         # 定缺阶段
         if game.state == GameState.CHOOSING_LACK:
             for suit, btn in self.lack_buttons.items():
@@ -673,3 +816,6 @@ class GameRenderer:
             btn.update(mouse_pos)
         self.close_log_btn.update(mouse_pos)
         self.restart_button.update(mouse_pos)
+        self.assist_button.update(mouse_pos)
+        self.close_assist_btn.update(mouse_pos)
+        self.toggle_assist_btn.update(mouse_pos)

@@ -54,8 +54,12 @@ def main():
               api_key=ai3_key, base_url=ai3_url, model_name=ai3_model)
     ]
 
+    # 创建一个辅助AI（复用派蒙的配置，但专门用于提供建议）
+    assist_ai = LLMAI(ai_type="smart", player_name="派蒙 (辅助)", 
+                      api_key=ai1_key, base_url=ai1_url, model_name="qwen-max")
+
     # 创建游戏和渲染器
-    game = Game(ai_strategies)
+    game = Game(ai_strategies, assist_ai=assist_ai)
     renderer = GameRenderer(screen)
 
     # 开始第一局
@@ -80,6 +84,10 @@ def main():
                     renderer.log_scroll_y += event.y * 30
                     if renderer.log_scroll_y > 0:
                         renderer.log_scroll_y = 0
+                elif game.assist_result is not None and not renderer.assist_popup_minimized:
+                    renderer.assist_scroll_y += event.y * 30
+                    if renderer.assist_scroll_y > 0:
+                        renderer.assist_scroll_y = 0
 
         # 更新游戏状态（处理 AI 延迟操作）
         game.update()

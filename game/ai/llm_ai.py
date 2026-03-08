@@ -155,6 +155,28 @@ class LLMAI(AIStrategy):
         ai_logger.add_log(context.player_index, "system", msg)
         return fallback
 
+    def get_assist_advice(self, context: GameContext) -> dict:
+        """为人类玩家提供出牌建议和原因"""
+        prompt = self._format_context(context)
+        prompt += "\n现在轮到人类玩家出牌，请你返回建议打出的牌以及原因。不要废话，请只输出纯JSON格式：{\"discard\": \"牌名\", \"reason\": \"原因\"}，例如 {\"discard\": \"三万\", \"reason\": \"因为万字牌比较多，需要保留，三万是孤张\"}"
+        
+        print(f"[{self.player_name}] 🤖 开始请求大模型提供辅助建议...")
+        res = self._call_llm(context, prompt)
+        
+        discard_name = res.get("discard")
+        reason = res.get("reason", "")
+        
+        if discard_name:
+            msg = f"辅助大模型建议打出: {discard_name}。原因: {reason}"
+            print(f"[{self.player_name}] ✅ {msg}")
+            ai_logger.add_log(context.player_index, "system", msg)
+        else:
+            msg = "辅助大模型返回结果未包含 'discard' 字段，无法解析打牌内容。"
+            print(f"[{self.player_name}] ❌ {msg}")
+            ai_logger.add_error(context.player_index, msg, str(res))
+            
+        return res
+
     def should_pong(self, tile: Tile, context: GameContext) -> bool:
         prompt = self._format_context(context)
         prompt += f"\n现在别人打出了一张 {tile.chinese_name}，你手上有两张。是否要碰？如果有明显的番型或者需要快速听牌可以碰。请只输出纯JSON格式：{{\"action\": true}} 或 {{\"action\": false}}"

@@ -50,11 +50,12 @@ class Game:
     # AI 操作延迟（秒），让玩家看清 AI 在做什么
     AI_DELAY = 0.5
 
-    def __init__(self, ai_strategies: List[AIStrategy], player_names: Optional[List[str]] = None):
+    def __init__(self, ai_strategies: List[AIStrategy], player_names: Optional[List[str]] = None, assist_ai: Optional[AIStrategy] = None):
         """
         Args:
             ai_strategies: 3 个 AI 策略实例，分别对应 玩家1(下家)、玩家2(对家)、玩家3(上家)
             player_names: 包含 4 个名字的列表，顺序对应玩家 0-3
+            assist_ai: 用于辅助人类玩家的 AI 策略实例
         """
         if len(ai_strategies) != 3:
             raise ValueError("需要 3 个 AI 策略")
@@ -92,6 +93,11 @@ class Game:
 
         # 定缺阶段：记录 AI 是否已选好缺门
         self._ai_lack_chosen = False
+
+        # 辅助功能状态
+        self.assist_ai = assist_ai
+        self.is_assisting = False
+        self.assist_result: Optional[dict] = None
 
         # 消息日志（UI 可以显示最近的操作信息）
         self.message: str = ""
@@ -138,6 +144,8 @@ class Game:
         self.available_actions.clear()
         self.kong_candidates.clear()
         self._ai_lack_chosen = False
+        self.is_assisting = False
+        self.assist_result = None
 
         # 发牌：每人 13 张
         for _ in range(13):
@@ -378,6 +386,36 @@ class Game:
             self.set_message("流局！没有人胡牌", 999)
 
     # ==================== 人类玩家操作 ====================
+        
+    def request_assist(self):
+        """请求辅助出牌及分析"""
+        if self.state != GameState.PLAYER_TURN or not self.assist_ai or self.is_assisting:
+            return
+            
+        self.is_assisting = True
+        self.assist_result = None
+        
+        # 启动后台线程请求大模型，避免阻塞主循环
+        assist_thread = threading.Thread(target=self._fetch_assist_thread)
+        assist_thread.daemon = True
+        assist_thread.start()
+
+    def _fetch_assist_thread(self):
+        """后台获取辅助结果的方法"""
+        context = self._build_context(0)
+        try:
+            # 使用 hasattr 以兼容没有此方法的 AIStrategy
+            if hasattr(self.assist_ai, "get_assist_advice"):
+                result = self.assist_ai.get_assist_advice(context)
+            else:
+                discard = self.assist_ai.choose_discard(context)
+                result = {"discard": discard.chinese_name, "reason": "该模型不支持详细分析原因。"}
+                
+            self.assist_result = result
+        except Exception as e:
+            self.assist_result = {"error": f"请求失败: {e}"}
+        finally:
+            self.is_assisting = False
 
     def human_discard(self, tile: Tile):
         """人类玩家出牌"""
@@ -426,6 +464,9 @@ class Game:
         if ActionType.WIN not in self.available_actions:
             return
 
+        self.is_assisting = False
+        self.assist_result = None
+
         # 判断是自摸还是点炮
         if self.state == GameState.PLAYER_TURN:
             self.set_message("🎉 你自摸胡牌！")
@@ -438,6 +479,9 @@ class Game:
         """人类玩家碰牌"""
         if self.state != GameState.WAITING_ACTION or ActionType.PONG not in self.available_actions:
             return
+
+        self.is_assisting = False
+        self.assist_result = None
 
         player = self.players[0]
         tile = self.last_discarded_tile
@@ -453,6 +497,9 @@ class Game:
         if self.state != GameState.WAITING_ACTION or ActionType.KONG not in self.available_actions:
             return
 
+        self.is_assisting = False
+        self.assist_result = None
+
         player = self.players[0]
         tile = self.last_discarded_tile
         player.do_open_kong(tile)
@@ -467,6 +514,9 @@ class Game:
         """人类玩家选择过"""
         if self.state != GameState.WAITING_ACTION:
             return
+
+        self.is_assisting = False
+        self.assist_result = None
 
         self.available_actions.clear()
         self.set_message("过")
