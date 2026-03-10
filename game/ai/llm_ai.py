@@ -86,19 +86,22 @@ class LLMAI(AIStrategy):
             ai_logger.add_error(context.player_index, msg, "")
             return {}
             
-        self.messages.append({"role": "user", "content": prompt})
+        messages = [self.messages[0], {"role": "user", "content": prompt}]
         ai_logger.add_log(context.player_index, "user", prompt)
         
         try:
             response = self.client.chat.completions.create(
                 model=self.model_name,
-                messages=self.messages,
+                messages=messages,
                 response_format={"type": "json_object"}
             )
             content = response.choices[0].message.content
             ai_logger.add_log(context.player_index, "assistant", content)
-            self.messages.append({"role": "assistant", "content": content})
             try:
+                # 兼容部分模型会输出 <think>...</think> 标签的情况
+                if "</think>" in content:
+                    content = content.split("</think>")[-1]
+                
                 # 尝试解析可能会有多余字符的 json
                 parsed = json.loads(content.strip('```json\n').strip('```').strip())
                 return parsed

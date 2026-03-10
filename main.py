@@ -28,14 +28,14 @@ def main():
 
     # 读取环境变量，给每个 AI 配置不同的“大脑”
     # AI 1: 默认使用阿里云百炼 (派蒙)
-    ai1_key = os.getenv("AI1_API_KEY", os.getenv("DASHSCOPE_API_KEY", ""))
-    ai1_url = os.getenv("AI1_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
-    ai1_model = os.getenv("AI1_MODEL", "qwen-plus")
+    ai1_key = os.getenv("AI1_API_KEY", os.getenv("MINIMAX_API_KEY", ""))
+    ai1_url = os.getenv("AI1_BASE_URL", "https://api.minimaxi.com/v1")
+    ai1_model = os.getenv("AI1_MODEL", "MiniMax-M2.5-highspeed")
     
     # AI 2: 例如可以配置为 DeepSeek (荒泷)
     ai2_key = os.getenv("AI2_API_KEY", os.getenv("DASHSCOPE_API_KEY", ""))
     ai2_url = os.getenv("AI2_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")  # 如果用 DeepSeek，可以改为 https://api.deepseek.com/v1
-    ai2_model = os.getenv("AI2_MODEL", "qwen-plus") # 如果用 DeepSeek，改为 deepseek-chat
+    ai2_model = os.getenv("AI2_MODEL", "qwen-max") # 如果用 DeepSeek，改为 deepseek-chat
     
     # AI 3: 例如可以配置为 智谱 GLM 或 Kimi (八重)
     ai3_key = os.getenv("AI3_API_KEY", os.getenv("DASHSCOPE_API_KEY", ""))
@@ -44,19 +44,19 @@ def main():
 
     # 创建 3 个 面向不同平台的独立 AI
     ai_strategies = [
-        LLMAI(ai_type="fast", player_name="派蒙 (AI-1)", 
+        LLMAI(ai_type="fast", player_name="MiniMax-M2.5-highspeed", 
               api_key=ai1_key, base_url=ai1_url, model_name=ai1_model),
               
-        LLMAI(ai_type="smart", player_name="荒泷 (AI-2)", 
+        LLMAI(ai_type="smart", player_name="qwen-max", 
               api_key=ai2_key, base_url=ai2_url, model_name=ai2_model),
               
-        LLMAI(ai_type="fast", player_name="八重 (AI-3)", 
+        LLMAI(ai_type="fast", player_name="qwen-plus", 
               api_key=ai3_key, base_url=ai3_url, model_name=ai3_model)
     ]
 
     # 创建一个辅助AI（复用派蒙的配置，但专门用于提供建议）
     assist_ai = LLMAI(ai_type="smart", player_name="派蒙 (辅助)", 
-                      api_key=ai1_key, base_url=ai1_url, model_name="qwen-max")
+                      api_key=ai2_key, base_url=ai2_url, model_name=ai2_model)
 
     # 创建游戏和渲染器
     game = Game(ai_strategies, assist_ai=assist_ai)
